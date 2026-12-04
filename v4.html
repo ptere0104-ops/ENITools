@@ -1152,6 +1152,55 @@ body.whalepage .pairs{display:none}
 .ad-net.up{color:#26e894}
 .ad-net.down{color:#ff5c7a}
 .ad-net.pct{color:#9fb3c8;font-weight:600}
+.ad-net.gold{color:#f2c14e}
+.ad-cp{cursor:pointer;border-bottom:1px dashed rgba(242,193,78,.38)}
+.ad-cp:active{color:var(--gold)}
+.cs-in-wrap{display:flex;gap:7px;margin:12px 0 4px}
+.cs-in{flex:1;min-width:0;background:rgba(255,255,255,.04);border:1px solid var(--line);border-radius:8px;color:var(--tx);font-size:12px;padding:9px 10px;outline:none}
+.cs-in::placeholder{color:var(--tx3)}
+.cs-go{border:1px solid rgba(242,193,78,.45);background:rgba(242,193,78,.14);color:var(--gold);font-size:12px;font-weight:600;border-radius:8px;padding:0 14px;cursor:pointer}
+.cs-go:active{opacity:.75}
+.cs-line{margin:10px 0 2px;font-size:11.5px;color:var(--tx2);line-height:1.6}
+.cs-row{padding:9px 0;border-bottom:1px solid rgba(255,255,255,.05)}
+.cs-row:last-child{border-bottom:0}
+.cs-t{display:flex;align-items:center;gap:6px}
+.cs-tag{font-size:10px;font-weight:700;padding:1px 6px;border-radius:5px;white-space:nowrap}
+.cs-tag.buy{color:#26e894;background:rgba(38,232,148,.13)}
+.cs-tag.wt{color:#f2c14e;background:rgba(242,193,78,.13)}
+.cs-tag.mint{color:#8ce8f9;background:rgba(140,232,249,.13)}
+.cs-ad{font-size:11.5px;color:var(--tx2)}
+.cs-n{display:flex;justify-content:space-between;margin-top:5px;font-size:11.5px}
+.cs-n i{color:var(--tx);font-style:normal;font-weight:600}
+.cs-n u{color:var(--tx3);text-decoration:none}
+.cs-bar{margin-top:5px;height:4px;border-radius:2px;background:rgba(255,255,255,.06);overflow:hidden}
+.cs-bar i{display:block;height:100%;border-radius:2px}
+.cs-empty{padding:26px 0;text-align:center;color:var(--tx3);font-size:12px;line-height:1.7}
+.cs-kv{display:flex;gap:6px;margin:10px 0 2px}
+.cs-kv div{flex:1;min-width:0;background:rgba(255,255,255,.03);border:1px solid var(--line);border-radius:8px;padding:8px 9px}
+.cs-kv span{display:block;font-size:10.5px;color:var(--tx3)}
+.cs-kv b{display:block;margin-top:3px;font-size:13.5px;color:var(--tx)}
+.cs-kv i{display:block;margin-top:2px;font-size:10px;color:var(--tx3);font-style:normal}
+.cs-kv e{display:block;margin-top:2px;font-size:9.5px;color:var(--tx3);font-style:normal}
+.cs-fseg{display:flex;gap:6px;margin:9px 0 1px}
+.cs-fseg button{flex:0 0 auto;padding:5px 11px;border-radius:7px;border:1px solid var(--line);background:rgba(255,255,255,.03);color:var(--tx3);font-size:11px}
+.cs-fseg button.on{border-color:rgba(242,193,78,.5);color:var(--gold);background:rgba(242,193,78,.12)}
+.cs-fr{padding:8px 0;border-bottom:1px dashed rgba(120,145,170,.16)}
+.cs-fr:last-child{border-bottom:0}
+.cs-fr .l1{display:flex;align-items:center;gap:7px;font-family:var(--mono);font-size:11.5px}
+.cs-fr .l1 .t{color:var(--tx2);font-size:11px;white-space:nowrap}
+.cs-fr .l1 .q{flex:1;text-align:right;font-weight:700;color:var(--tx);white-space:nowrap}
+.cs-fr .l1 .u{flex:0 0 64px;text-align:right;color:var(--tx3);font-size:11px;white-space:nowrap}
+.cs-fr .l2{margin-top:3px;font-size:10px;color:var(--tx3);font-family:var(--mono)}
+.cs-tag.sell{color:#ff5c7a;background:rgba(255,92,122,.13)}
+.cs-an{margin-top:8px;padding:10px 11px;border:1px solid var(--line);border-radius:9px;background:rgba(255,255,255,.025)}
+.cs-an p{margin:0;font-size:12.5px;line-height:1.7;color:var(--tx)}
+.cs-tags{display:flex;flex-wrap:wrap;gap:5px;margin-top:8px}
+.cs-an .cre{margin-top:8px;font-size:10px;color:var(--tx3);line-height:1.65}
+.cs-tag.gray{color:#9fb3c8;background:rgba(159,179,200,.13)}
+.cs-tag.wash{color:#ff3b5c;background:rgba(255,59,92,.15);border:1px solid rgba(255,59,92,.34)}
+.cs-tag.gather{color:#ff9f43;background:rgba(255,159,67,.14);border:1px solid rgba(255,159,67,.32)}
+.cs-tag.brdg{color:#ffd84d;background:rgba(255,216,77,.13);border:1px solid rgba(255,216,77,.3)}
+
 
 /* algo · ladder (buy price / sell price / tiers) */
 .lad-in2{display:grid;grid-template-columns:1fr 1fr;gap:10px}
@@ -1371,6 +1420,79 @@ body.whalepage .pairs{display:none}
 .hottt{font-size:12.5px;color:#eaf4ff;line-height:1.35;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .hotdt{margin-top:4px;font-family:var(--mono);font-size:10px;color:#7d93ab}
 
+/* ============ holders enhanced ============ */
+.hk-bands{padding:10px 12px 6px;border-bottom:1px solid rgba(255,255,255,.05)}
+.hk-bt{display:flex;height:6px;border-radius:3px;overflow:hidden;background:rgba(255,255,255,.05)}
+.hk-bt i{display:block;height:100%}
+.hk-lg{display:flex;flex-wrap:wrap;gap:10px;margin-top:8px;font-size:10px;color:var(--tx3)}
+.hk-lg s{display:inline-block;width:7px;height:7px;border-radius:2px;margin-right:4px;text-decoration:none;vertical-align:middle}
+.hk-lg em{font-style:normal;color:#8fa4bb;font-family:var(--mono)}
+.hk-note{font-size:10px;color:#5d6879;padding:6px 12px 0}
+.hk-bar{display:flex;gap:6px;padding:8px 12px;align-items:center;border-bottom:1px solid rgba(255,255,255,.05)}
+.hk-q{flex:1;min-width:0;height:30px;border-radius:8px;border:1px solid rgba(255,255,255,.1);background:rgba(255,255,255,.03);color:var(--tx);font-size:12px;padding:0 9px;font-family:inherit}
+.hk-q::placeholder{color:#5d6879}
+.hk-bar button{height:30px;padding:0 9px;border-radius:8px;border:1px solid rgba(255,255,255,.1);background:transparent;color:var(--tx3);font-size:11px;font-family:inherit;white-space:nowrap}
+.hk-bar button.on{color:var(--gold);border-color:rgba(232,182,76,.45);background:rgba(232,182,76,.1)}
+.hk-tagl{display:block;font-style:normal;font-size:9.5px;color:#5d6879;letter-spacing:.02em}
+.hk-tagl.c{color:#41aae9}
+.hk-d24{float:right;font-family:var(--mono);font-size:10px;font-weight:700}
+.hk-d24.up{color:var(--up)}
+.hk-d24.down{color:var(--down)}
+.hk-d24.fresh{color:var(--gold)}
+.hk-tr:active{background:rgba(255,255,255,.04)}
+.hk-ar{color:#3d4757;text-align:right;width:16px}
+.hk-more{margin:10px 12px 0;width:calc(100% - 24px);height:34px;border-radius:9px;border:1px solid rgba(255,255,255,.1);background:rgba(255,255,255,.03);color:var(--tx2);font-size:12px;font-family:inherit}
+/* 行内展开：这个地址的持仓来源 */
+.hk-tr.open{background:rgba(64,150,215,.06)}
+.hk-srow td{padding:0 !important;border-bottom:1px solid rgba(255,255,255,.05)}
+.hk-src{padding:2px 12px 10px;background:rgba(8,13,22,.55)}
+.hk-src .hk-lg{margin-top:7px}
+.hk-src .hk-note{padding:6px 0 0}
+.hk-sload{display:block;padding:9px 0;font-size:11px;color:#5d6879}
+
+/* ---- 分享卡片 ---- */
+.sc-btn{border:1px solid rgba(240,181,74,.42);background:rgba(240,181,74,.12);color:#FFD37A;font-size:12px;letter-spacing:.5px;padding:5px 11px;border-radius:8px;font-weight:600;vertical-align:middle}
+.sc-btn:active{background:rgba(240,181,74,.24)}
+.mkd-card{border:1px solid rgba(240,181,74,.42);background:rgba(240,181,74,.12);color:#FFD37A;font-size:12px;font-weight:600;width:30px;height:30px;border-radius:9px;margin-right:8px;padding:0;line-height:28px;text-align:center}
+.mkd-card:active{background:rgba(240,181,74,.26)}
+.sc-row{padding:10px 12px 2px;display:flex;justify-content:flex-end}
+.sc-row .sc-btn{padding:7px 14px;font-size:12.5px}
+
+/* ===== 盘口深度：按价位聚合 + 双列独立滚动 + 全屏深度层 ===== */
+.ob2-cols{display:flex;align-items:flex-start}
+.ob2-col{flex:1 1 50%;min-width:0}
+.ob2-col+.ob2-col{border-left:1px solid rgba(255,255,255,.045)}
+.ob2-sct{height:232px;overflow-y:auto;overscroll-behavior:contain;-webkit-overflow-scrolling:touch;scrollbar-width:none}
+.ob2-sct::-webkit-scrollbar{width:0;height:0}
+.ob2-sct .ob2-row{height:29px}
+.ob2-n{font-style:normal;font-size:9px;color:#6cb6ff;margin-left:2px;vertical-align:baseline;opacity:.9}
+.ob2-foot{display:flex;align-items:center;gap:8px;padding:4px 12px 11px;font-size:10.5px;color:var(--tx3);font-family:var(--mono)}
+.ob2-foot span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.ob2-full{margin-left:auto;flex:none;border:1px solid rgba(53,211,154,.45);background:rgba(53,211,154,.10);color:#35d39a;font-size:11px;padding:5px 10px;border-radius:6px}
+.ob2-full:active{opacity:.72}
+.tg-scroll{max-height:310px;overflow-y:auto;overscroll-behavior:contain;-webkit-overflow-scrolling:touch;scrollbar-width:none}
+.tg-scroll::-webkit-scrollbar{width:0;height:0}
+.obv{position:fixed;left:0;right:0;top:0;bottom:0;z-index:150;background:#05090d;display:flex;flex-direction:column}
+.obv-hd{display:flex;align-items:center;gap:10px;padding:14px 14px 10px;border-bottom:1px solid var(--line)}
+.obv-hd h3{font-size:14px;font-weight:700;color:var(--tx)}
+.obv-hd .obv-px{font-family:var(--mono);font-size:17px;font-weight:700}
+.obv-hd .obv-px.up{color:var(--up)}.obv-hd .obv-px.down{color:var(--down)}.obv-hd .obv-px.flat{color:var(--tx)}
+.obv-hd .obv-sp{font-family:var(--mono);font-size:10.5px;color:var(--tx3)}
+.obv-x{margin-left:auto;font-size:22px;line-height:1;color:var(--tx2);padding:2px 6px;background:none;border:0}
+.obv-hint{padding:8px 14px 6px;font-size:10.5px;color:var(--tx3);line-height:1.5}
+.obv-body{flex:1 1 auto;overflow-y:auto;overscroll-behavior:contain;-webkit-overflow-scrolling:touch}
+.obv-row{display:flex;align-items:center;height:28px;padding:0 14px;font-family:var(--mono);font-size:12px;position:relative}
+.obv-row i{position:absolute;left:0;top:3px;bottom:3px;border-radius:2px;pointer-events:none}
+.obv-row .p{position:relative;width:96px;font-weight:600}
+.obv-row .n{position:relative;width:52px;text-align:right;font-size:9.5px;color:#4aa3ff}
+.obv-row .ovq{position:relative;margin-left:auto;color:var(--tx2)}
+.obv-sec{padding:9px 14px 3px;font-size:10px;letter-spacing:.08em;color:#5d6879}
+.obv-mid{display:flex;align-items:baseline;gap:10px;padding:9px 14px;background:#0a1219;border-top:1px solid var(--line);border-bottom:1px solid var(--line)}
+.obv-mid b{font-family:var(--mono);font-size:19px;font-weight:700}
+.obv-mid b.up{color:var(--up)}.obv-mid b.down{color:var(--down)}.obv-mid b.flat{color:var(--tx)}
+.obv-mid span{font-size:10.5px;color:var(--tx3);font-family:var(--mono)}
+.obv-mid em{margin-left:auto;font-style:normal;font-size:10px;color:var(--tx3);letter-spacing:.06em}
+
 /* ---- 质押监控 ---- */
 .sk{padding:0 12px 96px;}
 .sk-hero{position:relative;margin:12px 0 10px;padding:16px;border-radius:16px;
@@ -1571,6 +1693,11 @@ body.whalepage .pairs{display:none}
 .hdsb-h>span:first-child{font-size:12.5px;color:#8B96A5;letter-spacing:.4px;}
 .hdsb .hdsum{margin:0 0 12px;}
 
+/* 资讯快照过期提示（源超过 24h 没更新） */
+.nstale{margin:10px 0 2px;padding:9px 11px;border-radius:10px;
+  font-size:11.5px;line-height:1.5;font-weight:600;letter-spacing:.01em;
+  color:var(--gold);background:rgba(242,193,78,.10);
+  border:1px solid rgba(242,193,78,.38);}
 </style>
 </head>
 <body>
@@ -7035,11 +7162,24 @@ window.ENI = window.ENI || {};
     });
   }
 
+  function nAgeH() {
+    var t = Date.parse(NEWS.updated);
+    if (!t) return -1;
+    return (Date.now() - t) / 3600000;
+  }
+  /* 快照超过 24 小时没更新时的显式提示，避免“看起来正常、其实早停了” */
+  function nStale() {
+    var h = nAgeH();
+    if (h < 24) return '';
+    var d = Math.floor(h / 24);
+    return '<div class="nstale">⚠ 数据源已 ' + d + ' 天未更新（快照 ' + nMeta(NEWS.updated) + '），以下是旧内容</div>';
+  }
+
   function nNewsBody() {
     if (NEWS.busy && !NEWS.items.length) return '<div class="xnote">读取中…</div>';
     if (NEWS.err && !NEWS.items.length) return E.errCard ? E.errCard(NEWS.err, 0, '资讯接口暂时不可用，稍后再试') :
       '<div class="xnote">暂时取不到资讯（' + esc(NEWS.err) + '），点「重新载入」再试。</div>';
-    if (!NEWS.items.length) return '<div class="xnote">暂时没有读到资讯。数据每 30 分钟刷新一次。</div>';
+    if (!NEWS.items.length) return '<div class="xnote">暂时没有读到资讯。快照由 GitHub 定时任务每 6 小时自动同步一次。</div>';
     return NEWS.items.map(function (it) {
       var en = String(it.text || '');
       var zh = it.zh ? String(it.zh) : (NZH[String(it.id)] || '');
@@ -7081,9 +7221,10 @@ window.ENI = window.ENI || {};
     } else {
       var tag = NEWS.items.length ? ('最新 ' + NEWS.items.length + ' 条 · ' + nMeta(NEWS.updated)) : (NEWS.busy ? '读取中' : (NEWS.err ? '读取失败' : '暂无数据'));
       return '<div class="mkcard ncard"><div class="sec-hd"><h2>官方动态</h2><span class="sub">' + tag + '</span></div>' +
+        nStale() +
         '<div class="nlist">' + nNewsBody() + '</div>' +
         '<button class="nre" data-nreload="1">重新载入</button></div>' +
-        '<div class="xnote xfoot">来源：X 上 @ENI__Official 官方账号。只显示官方本人发布的帖子，时间线里夹带的第三方推广帖 / 广告已自动过滤。正文默认显示中文译文，点「原文 EN」可切回英文原意，「查看原帖」可打开 X 看原文与配图。快照随官方发布更新，不一定实时。</div>';
+        '<div class="xnote xfoot">来源：X 上 @ENI__Official 官方账号。只显示官方本人发布的帖子，时间线里夹带的第三方推广帖 / 广告已自动过滤。正文默认显示中文译文，点「原文 EN」可切回英文原意，「查看原帖」可打开 X 看原文与配图。快照由 GitHub 定时任务每 6 小时抓取一次（GitHub 偶有延迟），源超过 24 小时没动静会在这里提示。</div>';
     }
   }
   E.nPaint = function () {
@@ -11375,7 +11516,7 @@ window.ENI = window.ENI || {};
     }, true);
   }
 
-  E.VER = '4.7.3';
+  E.VER = '4.7.4';
 
   document.addEventListener('click', function (e) {
     var a = e.target && e.target.closest ? e.target.closest('a[target="_blank"]') : null;
