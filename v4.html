@@ -3440,7 +3440,7 @@ window.ENI = window.ENI || {};
   }
 
   /* 图标可由 window.ENI_ICO 注入 data URI（单文件版离线自带），否则回落到 img/ 目录 */
-  function icoSrc(k, fb) { var m = window.ENI_ICO; return (m && m[k]) || fb; }
+  function icoSrc(k, fb) { var m = window.ENI_ICO || {}; return m[k] || m['ic_' + k] || fb; }
 
   var HERO_HTML =
       '<div class="hero-wrap">' +
@@ -3643,7 +3643,7 @@ window.ENI = window.ENI || {};
 
   function coinIco(k, big) {
     var f2 = k === 'EVBC' ? 'evbc' : 'eni';
-    return '<img class="mk-ico' + (big ? ' lg' : '') + '" src="' + icoSrc(f2, 'img/ic_' + f2 + '.png') + '" alt="">';
+    return '<img class="mk-ico' + (big ? ' lg' : '') + '" src="' + icoSrc('ic_' + f2, 'img/ic_' + f2 + '.png') + '" alt="">';
   }
 
   function sortVal(k) {
