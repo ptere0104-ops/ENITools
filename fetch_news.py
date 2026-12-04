@@ -1,20 +1,20 @@
 # -*- coding: utf-8 -*-
 """抓取 X 上 ENI 官方账号（@ENI__Official）的公开时间线，只保留官方本人发的内容。
 
-原理：x.com 的未登录页面（普通浏览器 UA、不带 cookie）会把当前可见推文以
-JSON 内联在 HTML 里，键名带转义（形如 \\"full_text\\":\\"...\\"）。以 full_text
-为锚点向前回溯，靠 TweetResults 的 base64 节点 id 认出这一条推文的真实 id，
-再按作者过滤 —— 别人买的推广帖会被自动剔除。发布时间不依赖页面字段，
-直接用推文 id 的 snowflake 规则算出。
-
-不需要登录、不需要 API key、不需要无头浏览器。
+抓取顺序（前一个失败才走下个）：
+  1) x.com 未登录页面内联 JSON —— 最精准，但数据中心 IP 常被 403
+  2) RSSHub 公共实例的 twitter/user RSS —— 国外多实例可用，结构稳定
+  3) r.jina.ai 代理读 x.com —— 最后一层兜底
+全部失败时以非 0 退出码结束，让 GitHub Actions 显示失败（而不是静默保留旧快照）。
 
 用法：
-    python fetch_news.py                     # 抓取并写 news-eni.json
-    python fetch_news.py --dry               # 只打印不落盘
-    python fetch_news.py --file xpage.html   # 解析本地已保存的页面
+    python fetch_news.py                      # 抓取并写 news-eni.json
+    python fetch_news.py --dry                # 只打印不落盘
+    python fetch_news.py --no-mt              # 关闭机翻
+    python fetch_news.py --file xpage.html    # 解析本地已保存的页面
 """
 import base64
+import email.utils
 import html as htmlmod
 import io
 import json
@@ -23,6 +23,7 @@ import sys
 import time
 import urllib.parse
 import urllib.request
+import xml.etree.ElementTree as ET
 from datetime import datetime, timezone
 
 HANDLE = 'ENI__Official'
@@ -32,6 +33,13 @@ MAX_ITEMS = 12
 UA = ('Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 '
       '(KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36')
 
+RSS_SOURCES = [
+    'https://hub.slarker.me/twitter/user/%s' % HANDLE,
+    'https://rsshub.rssforever.com/twitter/user/%s' % HANDLE,
+    'https://rsshub.rssforever.com/twitter/user/%s?limit=20' % HANDLE,
+]
+JINA_SOURCE = 'https://r.jina.ai/' + SOURCE_URL
+
 BQ = chr(92) + chr(34)
 K_TEXT = BQ + 'full_text' + BQ + ':' + BQ
 K_REST = BQ + 'rest_id' + BQ + ':' + BQ
@@ -39,22 +47,26 @@ K_AUTH = BQ + 'screen_name' + BQ + ':' + BQ
 RE_TWEET_NODE = re.compile(r'VHdlZXRSZXN1bHRzOj[A-Za-z0-9+/]{6,}=*')
 
 
-def fetch_html(url, retries=3):
+def http_get(url, timeout=25, retries=2, accept='text/html,application/xhtml+xml'):
     last = None
     for i in range(retries):
         try:
             req = urllib.request.Request(url, headers={
                 'User-Agent': UA,
-                'Accept': 'text/html,application/xhtml+xml',
+                'Accept': accept,
                 'Accept-Language': 'en-US,en;q=0.9',
                 'Cache-Control': 'no-cache',
             })
-            with urllib.request.urlopen(req, timeout=25) as r:
+            with urllib.request.urlopen(req, timeout=timeout) as r:
                 return r.read().decode('utf-8', 'ignore')
         except Exception as e:  # noqa: BLE001
             last = e
-            time.sleep(3 + i * 4)
+            time.sleep(2 + i * 3)
     raise RuntimeError('fetch failed: %r' % last)
+
+
+def fetch_html(url, retries=3):
+    return http_get(url, timeout=25, retries=retries)
 
 
 def read_value(text, start):
@@ -96,7 +108,27 @@ def clean(text):
     text = re.sub(r'https://t\.co/\S+', '', text)
     text = re.sub(r'[ \t]+', ' ', text)
     text = re.sub(r'\n{3,}', '\n\n', text).strip()
+    # x.com 的 JSON 里偶尔仍带 HTML 实体（&amp; 等），统一还原一次
+    text = htmlmod.unescape(text)
     return text
+
+
+def html_to_text(fragment):
+    """RSS description（转义过的 HTML）转纯文本；去掉图片/视频标签。"""
+    s = fragment or ''
+    for _ in range(3):
+        s2 = htmlmod.unescape(s)
+        if s2 == s:
+            break
+        s = s2
+    s = re.sub(r'<br\s*/?>', '\n', s, flags=re.I)
+    s = re.sub(r'<(img|video|source)\b[^>]*>', '', s, flags=re.I)
+    s = re.sub(r'</(p|div|li)>', '\n', s, flags=re.I)
+    s = re.sub(r'<[^>]+>', '', s)
+    s = re.sub(r'https://x\.com/i/article/\S+', '', s)
+    s = re.sub(r'[ \t]+', ' ', s)
+    s = re.sub(r'\n{3,}', '\n\n', s)
+    return s.strip()
 
 
 TRANS_URL = 'https://api.mymemory.translated.net/get'
@@ -202,6 +234,7 @@ def snowflake_time(tid):
 
 
 def parse(html):
+    """解析 x.com 内联 JSON 页面。"""
     items = []
     for v, i in values(html, K_TEXT):
         head = html[max(0, i - 7000):i]
@@ -223,6 +256,86 @@ def parse(html):
     return items
 
 
+def parse_rss(xml_text):
+    """解析 RSSHub 的 twitter/user RSS，返回与 parse() 同结构的列表。"""
+    root = ET.fromstring(xml_text.encode('utf-8') if isinstance(xml_text, str) else xml_text)
+    items = []
+    for it in root.iter('item'):
+        link = (it.findtext('link') or '').strip()
+        guid = (it.findtext('guid') or '').strip()
+        m = re.search(r'/status/(\d+)', link) or re.search(r'/status/(\d+)', guid)
+        if not m:
+            continue
+        tid = m.group(1)
+        raw = it.findtext('description') or it.findtext('title') or ''
+        text = html_to_text(raw) or clean(it.findtext('title') or '')
+        pub = (it.findtext('pubDate') or '').strip()
+        t = ''
+        if pub:
+            try:
+                dt = email.utils.parsedate_to_datetime(pub)
+                if dt.tzinfo is None:
+                    dt = dt.replace(tzinfo=timezone.utc)
+                t = dt.astimezone(timezone.utc).strftime('%Y-%m-%dT%H:%M:%SZ')
+            except Exception:  # noqa: BLE001
+                t = ''
+        if not t:
+            t = snowflake_time(tid)
+        items.append({
+            'id': tid,
+            'author': HANDLE,
+            'time': t,
+            'text': clean(text),
+        })
+    return items
+
+
+def parse_jina(md):
+    """从 r.jina.ai 返回的 markdown 里尽量提取正文（兜底用，取不到就返回空）。"""
+    m = re.findall(r'\[!\[Image[^\]]*\]\([^)]*\)\]\([^)]*\)', md)
+    for x in m:
+        md = md.replace(x, '')
+    blocks = [b.strip() for b in re.split(r'\n{2,}', md)]
+    items = []
+    for b in blocks:
+        if len(b) < 40 or b.startswith(('[', 'Title:', 'URL Source:', 'Markdown Content:')):
+            continue
+        items.append({'id': '', 'author': HANDLE, 'time': '', 'text': clean(b)})
+    return items
+
+
+def try_sources(local=None):
+    """按优先级抓取，返回 (items, via)。全部失败抛异常。"""
+    errors = []
+    if local:
+        return parse(io.open(local, encoding='utf-8', errors='ignore').read()), 'file'
+    try:
+        return parse(fetch_html(SOURCE_URL)), 'x.com'
+    except Exception as e:  # noqa: BLE001
+        errors.append('x.com: %r' % e)
+        print('x.com 直连失败（数据中心 IP 常被 403）：%r' % e)
+    for u in RSS_SOURCES:
+        try:
+            items = parse_rss(http_get(u, timeout=30, accept='application/rss+xml,application/xml,text/xml'))
+            if items:
+                print('RSS 源可用：%s' % u)
+                return items, u
+            errors.append('%s: 0 items' % u)
+        except Exception as e:  # noqa: BLE001
+            errors.append('%s: %r' % (u, e))
+            print('RSS 源不可用：%s (%r)' % (u, e))
+    try:
+        md = http_get(JINA_SOURCE, timeout=45, accept='text/plain')
+        items = parse_jina(md)
+        if items:
+            print('jina 代理可用，提取 %d 段' % len(items))
+            return items, 'jina'
+        errors.append('jina: 0 items')
+    except Exception as e:  # noqa: BLE001
+        errors.append('jina: %r' % e)
+    raise RuntimeError('所有资讯源都不可用：' + ' | '.join(errors))
+
+
 def main():
     args = sys.argv[1:]
     dry = '--dry' in args
@@ -231,17 +344,13 @@ def main():
     if '--file' in args:
         local = args[args.index('--file') + 1]
 
-    if local:
-        html = io.open(local, encoding='utf-8', errors='ignore').read()
-    else:
-        try:
-            html = fetch_html(SOURCE_URL)
-        except Exception as e:  # noqa: BLE001
-            # 数据中心 IP 常被 X 拦（HTTP 403）；此时保留仓库里已有的快照，不算失败。
-            print('source unavailable, keep existing snapshot: %r' % e)
-            return
+    try:
+        raw, via = try_sources(local)
+    except Exception as e:  # noqa: BLE001
+        print('抓取失败：%r' % e)
+        print('保留仓库里已有的快照，但本次以退出码 1 结束，避免“成功但没更新”的静默失败。')
+        sys.exit(1)
 
-    raw = parse(html)
     keep = []
     for it in raw:
         if it['author'] != HANDLE:
@@ -250,14 +359,14 @@ def main():
             continue
         keep.append({
             'id': it['id'],
-            'url': 'https://x.com/%s/status/%s' % (HANDLE, it['id']),
+            'url': 'https://x.com/%s/status/%s' % (HANDLE, it['id']) if it['id'] else SOURCE_URL,
             'time': it['time'],
             'text': it['text'][:320],
         })
 
     uniq = {}
     for it in keep:
-        uniq[it['id']] = it
+        uniq[it['id'] or it['text'][:40]] = it
     keep = sorted(uniq.values(), key=lambda x: x['time'], reverse=True)[:MAX_ITEMS]
 
     # 中文译文：旧快照里已有的人工译文优先复用，没有的走自动机翻
@@ -283,18 +392,19 @@ def main():
         'source': SOURCE_URL,
         'handle': HANDLE,
         'updated': datetime.now(timezone.utc).strftime('%Y-%m-%dT%H:%M:%SZ'),
+        'via': via,
         'count': len(keep),
         'items': keep,
     }
 
-    print('raw=%d kept=%d' % (len(raw), len(keep)))
+    print('via=%s raw=%d kept=%d' % (via, len(raw), len(keep)))
     for it in keep:
         print(' -', it['time'], '|', it['text'][:100].replace('\n', ' '))
 
     if not keep:
-        # 没解析出官方帖时不要覆盖旧快照（避免把资讯清空）。
+        # 没解析出官方帖时不要覆盖旧快照（避免把资讯清空），但要报错。
         print('no official items parsed, keep existing snapshot')
-        return
+        sys.exit(1)
 
     if not dry:
         with io.open(OUT_PATH, 'w', encoding='utf-8', newline='\n') as f:
