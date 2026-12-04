@@ -1,0 +1,14 @@
+name: diag sources
+on: workflow_dispatch
+jobs:
+  t:
+    runs-on: ubuntu-latest
+    steps:
+      - name: probe
+        run: |
+          for u in "https://syndication.twitter.com/srv/timeline-profile/screen-name/ENI__Official" "https://api.fxtwitter.com/ENI__Official" "https://nitter.net/ENI__Official/rss" "https://rsshub.app/twitter/user/ENI__Official" "https://api.vxtwitter.com/ENI__Official"; do
+            echo "== $u"
+            curl -sS -o /tmp/o -w "code=%{http_code} size=%{size_download} " -m 20 -A "Mozilla/5.0" "$u" || true
+            head -c 100 /tmp/o
+            echo
+          done
