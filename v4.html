@@ -1187,13 +1187,30 @@ body.whalepage .pairs{display:none}
 .cs-fseg{display:flex;gap:6px;margin:9px 0 1px}
 .cs-fseg button{flex:0 0 auto;padding:5px 11px;border-radius:7px;border:1px solid var(--line);background:rgba(255,255,255,.03);color:var(--tx3);font-size:11px}
 .cs-fseg button.on{border-color:rgba(242,193,78,.5);color:var(--gold);background:rgba(242,193,78,.12)}
-.cs-fr{padding:8px 0;border-bottom:1px dashed rgba(120,145,170,.16)}
-.cs-fr:last-child{border-bottom:0}
-.cs-fr .l1{display:flex;align-items:center;gap:7px;font-family:var(--mono);font-size:11.5px}
-.cs-fr .l1 .t{color:var(--tx2);font-size:11px;white-space:nowrap}
-.cs-fr .l1 .q{flex:1;text-align:right;font-weight:700;color:var(--tx);white-space:nowrap}
-.cs-fr .l1 .u{flex:0 0 64px;text-align:right;color:var(--tx3);font-size:11px;white-space:nowrap}
-.cs-fr .l2{margin-top:3px;font-size:10px;color:var(--tx3);font-family:var(--mono)}
+.fl-note{margin:8px 0 2px;font-size:10.5px;color:var(--tx3);font-family:var(--mono)}
+.fl-day{display:flex;align-items:baseline;justify-content:space-between;margin:13px 0 2px;padding:0 2px}
+.fl-day b{font-size:10.5px;font-weight:600;color:var(--tx2);letter-spacing:.02em}
+.fl-day span{font-size:10px;color:var(--tx3);font-family:var(--mono)}
+.fl-row{display:grid;grid-template-columns:38px 1fr auto;align-items:center;gap:8px;padding:7px 0;border-bottom:1px solid rgba(120,145,170,.10)}
+.fl-row:last-of-type{border-bottom:0}
+.fl-t{font-family:var(--mono);font-size:10.5px;color:var(--tx3);font-variant-numeric:tabular-nums}
+.fl-m{display:flex;align-items:center;gap:6px;min-width:0}
+.fl-m i{font-style:normal;font-size:10.5px;color:var(--tx3);font-family:var(--mono);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.fl-r{display:flex;flex-direction:column;align-items:flex-end;gap:1px;font-family:var(--mono)}
+.fl-r b{font-size:13px;font-weight:700;font-variant-numeric:tabular-nums;letter-spacing:-.01em}
+.fl-r b.up{color:#26e894}
+.fl-r b.down{color:#ff5c7a}
+.fl-r b.out{color:#9fb3c8}
+.fl-r i{font-style:normal;font-size:9.5px;color:var(--tx3)}
+.fl-gap{margin:10px 0 4px;padding:7px 0;text-align:center;font-size:10px;color:var(--tx3);font-family:var(--mono);
+  border-top:1px dashed rgba(120,145,170,.18);border-bottom:1px dashed rgba(120,145,170,.18)}
+.fl-foot{display:flex;align-items:center;gap:8px;margin-top:10px}
+.fl-foot span{flex:1;min-width:0;font-size:10.5px;color:var(--tx3);font-family:var(--mono)}
+.fl-foot.end{justify-content:center;text-align:center;padding:9px 0 2px}
+.fl-foot button{flex:0 0 auto;padding:6px 11px;border-radius:7px;border:1px solid var(--line);background:rgba(255,255,255,.03);color:var(--gold);font-size:11px}
+.fl-foot button:active{opacity:.7}
+.cs-tag.in{color:#5fb8ff;background:rgba(95,184,255,.13)}
+.cs-tag.out{color:#9fb3c8;background:rgba(159,179,200,.13)}
 .cs-tag.sell{color:#ff5c7a;background:rgba(255,92,122,.13)}
 .cs-an{margin-top:8px;padding:10px 11px;border:1px solid var(--line);border-radius:9px;background:rgba(255,255,255,.025)}
 .cs-an p{margin:0;font-size:12.5px;line-height:1.7;color:var(--tx)}
@@ -4220,7 +4237,7 @@ window.ENI = window.ENI || {};
     });
   }
 
-  function csLoad(addr) {
+  function csLoad(addr, light) {
     var p = E.PAIRS[E.activePair] || {}, tok = p.token, a = String(addr).toLowerCase();
     if (!tok) return Promise.reject(new Error('当前交易对是原生币，暂不支持来源追踪'));
     var qs = 'contractaddress=' + tok + '&address=' + a;
@@ -4231,18 +4248,38 @@ window.ENI = window.ENI || {};
     var txP = csFetch('module=account&action=txlist&address=' + a + '&page=1&offset=100&sort=desc')
       .then(function (d) { return (d.result || []); })
       .catch(function () { return []; });
-    return Promise.all([balP, txP]).then(function (res) {
-      var bal = res[0], txs = res[1], all = [];
-      function step(pg) {
-        if (pg > 10) return Promise.resolve(all);
-        return csFetch('module=account&action=tokentx&' + qs + '&page=' + pg + '&offset=200&sort=desc').then(function (d) {
+    /* 一次拉 10000 条（上限）而不是 200 条一页慢爬：
+       倒序拿最近的，正序从头拿最早的，两头拼起来就是全部记录；
+       正序如果第一页就满 10000 条，说明历史超过一次上限，继续按页往后取 */
+    var descP = csFetch('module=account&action=tokentx&' + qs + '&page=1&offset=' + (light ? 3000 : 10000) + '&sort=desc')
+      .then(function (d) { return d.result || []; }).catch(function () { return []; });
+    var ascP = light ? Promise.resolve({ rows: [], last: 0 }) : (function () {
+      var acc = [], last = 0, pg = 1;
+      function step() {
+        if (pg > 3) return Promise.resolve({ rows: acc, last: last });
+        return csFetch('module=account&action=tokentx&' + qs + '&page=' + pg + '&offset=10000&sort=asc').then(function (d) {
           var rows = d.result || [];
-          all = all.concat(rows);
-          if (rows.length < 200) return all;
-          return step(pg + 1);
-        }).catch(function () { return all; });
+          acc = acc.concat(rows); last = rows.length;
+          if (rows.length < 10000) return { rows: acc, last: last };
+          pg++;
+          return step();
+        }).catch(function () { return { rows: acc, last: last }; });
       }
-      return step(1).then(function (rows) { return csAgg(rows, a, p, bal, txs); });
+      return step();
+    })();
+    return Promise.all([balP, txP, descP, ascP]).then(function (res) {
+      var bal = res[0], txs = res[1], desc = res[2], asc = res[3];
+      var all = [], seen = {}, i, k;
+      function push(list) {
+        for (i = 0; i < list.length; i++) {
+          var r = list[i];
+          k = String(r.hash || '') + '|' + String(r.from || '') + '|' + String(r.to || '') + '|' + String(r.value || '') + '|' + String(r.timeStamp || '');
+          if (seen[k]) continue;
+          seen[k] = 1; all.push(r);
+        }
+      }
+      push(asc.rows); push(desc);
+      return csAgg(all, a, p, bal, txs, { complete: !light && asc.last < 10000, scanned: all.length });
     });
   }
 
@@ -4277,7 +4314,7 @@ window.ENI = window.ENI || {};
     if (!a) return Promise.reject(new Error('no addr'));
     if (SRC_CACHE[a]) return Promise.resolve(SRC_CACHE[a]);
     if (E.srcBusy[a]) return E.srcBusy[a];
-    var pr = csLoad(a).then(function (st) {
+    var pr = csLoad(a, true).then(function (st) {
       var b = {
         kinds: st.kinds || [], left: st.left, inN: st.inN, inT0: st.inT0,
         bal: st.bal, gap: Math.abs((st.left || 0) - (st.bal || 0))
@@ -4333,7 +4370,7 @@ window.ENI = window.ENI || {};
     return '$<0.01';
   }
 
-  function csAgg(rows, a, p, bal, txs) {
+  function csAgg(rows, a, p, bal, txs, meta) {
     var pool = p.book || '', seen = {}, flows = [], i;
     for (i = 0; i < rows.length; i++) {
       var r = rows[i];
@@ -4401,7 +4438,7 @@ window.ENI = window.ENI || {};
     var poolLeft = 0;
     for (i = 0; i < src.length; i++) if (src[i].from === pool) poolLeft += src[i].q;
     var fl = [];
-    for (i = flows.length - 1; i >= 0 && fl.length < 60; i--) {
+    for (i = flows.length - 1; i >= 0; i--) {
       var cp0 = flows[i].dir > 0 ? flows[i].from : flows[i].to;
       fl.push({ ts: flows[i].ts, d: flows[i].dir, cp: cp0, q: flows[i].q,
         k: srcKindOf(cp0, p.token, pool) });
@@ -4422,7 +4459,9 @@ window.ENI = window.ENI || {};
       sellTot: sellTot, sellN: sellN, moveTot: moveTot, moveN: moveN, burnTot: burnTot,
       list: src, left: left, covered: rows.length, poolLeft: poolLeft,
       inT0: inT0, inT1: inT1, outT0: outT0, outT1: outT1, c24: c24, c24in: c24in, c24inQ: c24inQ, c24outQ: c24outQ,
-      c24srcN: Object.keys(c24src).length, bridges: brg, fl: fl, kinds: kinds
+      c24srcN: Object.keys(c24src).length, bridges: brg, fl: fl, kinds: kinds,
+      firstTs: flows.length ? flows[0].ts : 0, total: flows.length,
+      complete: !!(meta && meta.complete), scanned: (meta && meta.scanned) || rows.length
     };
   }
 
@@ -4433,7 +4472,7 @@ window.ENI = window.ENI || {};
     if (hold && hold.blur) hold.blur();
     if (!a) { CS.addr = ''; CS.busy = false; CS.err = ''; CS.st = null; if (E.rerender) E.rerender(); return; }
     if (!/^0x[0-9a-f]{40}$/.test(a)) { if (E.toast) E.toast('地址格式不对，要 0x 开头的 40 位'); return; }
-    CS.addr = a; CS.busy = true; CS.err = ''; CS.st = null;
+    CS.addr = a; CS.busy = true; CS.err = ''; CS.st = null; CS.show = 30;
     E.ui.chainSub = 'src';
     if (E.rerender) E.rerender();
     window.scrollTo(0, 0);
@@ -4581,31 +4620,103 @@ window.ENI = window.ENI || {};
         var lab = k === 'all' ? '全部' : (k === 'buy' ? '只看买入' : '只看卖出');
         return '<button data-csf="' + k + '"' + (filt === k ? ' class="on"' : '') + '>' + lab + '</button>';
       }).join('') + '</div>';
-      var fr = (st.fl || []).filter(function (x) {
+      var flAll = (st.fl || []).filter(function (x) {
         if (filt === 'buy') return x.d > 0 && x.cp === pool;
         if (filt === 'sell') return x.d < 0 && x.cp === pool;
         return true;
-      }).slice(0, 12).map(function (x) {
-        var kd = SRC_KIND[x.k] || SRC_KIND.p2p;
-        var cls, tag;
-        if (x.d > 0) { cls = kd.c; tag = kd.l; }
-        else { cls = (x.k === 'buy' ? 'sell' : 'gray'); tag = (x.k === 'buy' ? '卖出' : (x.k === 'bridge' ? '跨链出' : '转出')); }
-        return '<div class="cs-fr"><div class="l1">' +
-          '<b class="cs-tag ' + cls + '">' + tag + '</b>' +
-          '<span class="t">' + csT(x.ts) + '</span>' +
-          '<span class="q">' + (x.d > 0 ? '+' : '-') + csQ(x.q) + '</span>' +
-          '<span class="u">' + (csU(x.q, px) || '—') + '</span></div>' +
-          '<div class="l2">' + (x.d > 0 && x.k === 'buy' || x.d < 0 && x.k === 'buy' ? (p.base + '/' + p.quote + ' 交易对') :
-            '<b class="ad-cp" data-cp="' + x.cp + '">' + f.addr(x.cp) + '</b>') + '</div></div>';
-      }).join('') || '<div class="cs-empty" style="padding:10px 0">这个筛选下没有记录</div>';
+      });
+      var z2 = function (n) { return n < 10 ? '0' + n : '' + n; };
+      var dayKey = function (ts) { var d = new Date(ts * 1000); return d.getFullYear() + '-' + d.getMonth() + '-' + d.getDate(); };
+      var dLab = function (ts) {
+        var d = new Date(ts * 1000);
+        return (d.getMonth() + 1) + '月' + d.getDate() + '日 周' + '日一二三四五六'.charAt(d.getDay());
+      };
+      var hhmm = function (ts) { var d = new Date(ts * 1000); return z2(d.getHours()) + ':' + z2(d.getMinutes()); };
+      var shown = Math.min(flAll.length, Math.max(30, c.show || 30));
+      var dayAgg = {}, q4;
+      for (q4 = 0; q4 < flAll.length; q4++) {
+        var dk0 = dayKey(flAll[q4].ts);
+        if (!dayAgg[dk0]) dayAgg[dk0] = { n: 0, net: 0 };
+        dayAgg[dk0].n++; dayAgg[dk0].net += flAll[q4].d * flAll[q4].q;
+      }
+      function flRowHtml(x) {
+        var inc = x.d > 0, tag, cls, tone;
+        if (inc) {
+          tone = 'up';
+          if (x.k === 'buy') { tag = '买入'; cls = 'buy'; }
+          else if (x.k === 'bridge') { tag = '跨链入'; cls = 'brdg'; }
+          else if (x.k === 'air') { tag = '空投'; cls = 'mint'; }
+          else { tag = '转入'; cls = 'in'; }
+        } else {
+          if (x.k === 'buy') { tag = '卖出'; cls = 'sell'; tone = 'down'; }
+          else if (x.k === 'bridge') { tag = '跨链出'; cls = 'brdg'; tone = 'down'; }
+          else if (x.k === 'burn') { tag = '销毁'; cls = 'wash'; tone = 'down'; }
+          else { tag = '转出'; cls = 'out'; tone = 'out'; }
+        }
+        var who = (x.k === 'buy')
+          ? (p.base + '/' + p.quote + ' 交易对')
+          : '<b class="ad-cp" data-cp="' + x.cp + '">' + f.addr(x.cp) + '</b>';
+        return '<div class="fl-row">' +
+          '<span class="fl-t">' + hhmm(x.ts) + '</span>' +
+          '<span class="fl-m"><b class="cs-tag ' + cls + '">' + tag + '</b><i>' + who + '</i></span>' +
+          '<span class="fl-r"><b class="' + tone + '">' + (inc ? '+' : '−') + csQ(x.q) + '</b>' +
+          '<i>' + (csU(x.q, px) || '—') + '</i></span></div>';
+      }
+      function rowsHtmlOf(list) {
+        var out = '', cur = '';
+        for (var n = 0; n < list.length; n++) {
+          var x = list[n], dk = dayKey(x.ts);
+          if (dk !== cur) {
+            cur = dk;
+            var ag = dayAgg[dk] || { n: 1, net: 0 };
+            out += '<div class="fl-day"><b>' + dLab(x.ts) + '</b><span>' + ag.n + ' 笔 · 净 ' +
+              (Math.abs(ag.net) < 0.0005 ? '持平' : (ag.net > 0 ? '+' : '−') + csQ(Math.abs(ag.net))) + '</span></div>';
+          }
+          out += flRowHtml(x);
+        }
+        return out;
+      }
+      var headList = flAll.slice(0, shown);
+      var fr = rowsHtmlOf(headList);
+      var tailOn = !!c.tail && shown < flAll.length;
+      var tailList = [];
+      if (tailOn) {
+        tailList = flAll.slice(Math.max(shown, flAll.length - 50), flAll.length);
+        var hidden = flAll.length - shown - tailList.length;
+        if (hidden > 0) {
+          fr += '<div class="fl-gap">⋯ 中间还有 ' + f.num(hidden) + ' 笔 ⋯</div>';
+        }
+        fr += rowsHtmlOf(tailList);
+      }
+      if (!fr) fr = '<div class="cs-empty" style="padding:10px 0">这个筛选下没有记录</div>';
+      var foot;
+      if (shown >= flAll.length) {
+        foot = '<div class="fl-foot end"><span>' + (st.complete
+          ? '已到第一笔 · ' + csT(st.firstTs) + '（' + dLab(st.firstTs) + '）'
+          : '已显示 ' + flAll.length + ' 笔 · 更早记录超出单次扫描上限') + '</span></div>';
+      } else {
+        foot = '<div class="fl-foot"><span>' + (tailOn
+          ? '最近 ' + shown + ' 笔 + 最早 ' + tailList.length + ' 笔'
+          : '已显示 ' + shown + ' / ' + f.num(flAll.length) + ' 笔') + '</span>' +
+          '<button data-flmore="1">加载更早 50 笔</button>' +
+          '<button data-flall="1">' + (tailOn ? '收起首笔' : '跳到首笔') + '</button></div>' +
+          (tailOn ? '<div class="fl-foot end"><span>已到第一笔 · ' + csT(st.firstTs) + '</span></div>' : '');
+      }
+      var spanAll = (st.fl.length && st.firstTs) ? Math.max(1, Math.round((st.fl[0].ts - st.firstTs) / 86400)) : 0;
+      var rangeNote = '<div class="fl-note">' +
+        (filt === 'all' ? '共 ' + f.num(st.total) + ' 笔'
+          : '筛选后 ' + f.num(flAll.length) + ' 笔 / 共 ' + f.num(st.total) + ' 笔') +
+        ' · 首笔 ' + csT(st.firstTs) +
+        (spanAll ? ' · 跨度 ' + spanAll + ' 天' : '') +
+        (st.complete ? '' : ' · 更早的可能未取全') + '</div>';
       body = kv + warn + kindBox + firstLine + an +
         '<div class="ad-hd"><span>剩余持仓来源</span><b>数量 / 占比</b></div>' + rowsHtml + more + none +
         '<div class="ad-hd" style="margin-top:12px"><span>最近流水</span><b>' +
         (px > 0 ? '金额按现价 $' + (px >= 1 ? px.toFixed(4) : px.toPrecision(4)) : '数量') + '</b></div>' +
-        seg + fr;
+        seg + rangeNote + fr + foot;
     }
     return '<div class="sec"><div class="wr-card ad-card">' + head + form + body +
-      '<div class="wr-note">数据源 scan.eni.top 的代币转账记录，逐页取到 2000 条上限。转入按时间排队，卖出/转出按先进先出扣减，剩下的就是手上这些币的来源——卖出到交易对算卖出，转给别的地址算转出。金额按当前价折算，不是成交当时的价；跨链进来的币链上查不到，会体现成推算与现持的差额。</div>' +
+      '<div class="wr-note">数据源 scan.eni.top 的代币转账记录：正序从第一笔取、倒序取最近，单次最多 10000 条，最多拼 3 次；流水列表可从第一笔一路看到最新。转入按时间排队，卖出/转出按先进先出扣减，剩下的就是手上这些币的来源——卖出到交易对算卖出，转给别的地址算转出。金额按当前价折算，不是成交当时的价；跨链进来的币链上查不到，会体现成推算与现持的差额。</div>' +
       '</div></div>';
   }
 
@@ -11779,7 +11890,7 @@ window.ENI = window.ENI || {};
     }, true);
   }
 
-  E.VER = '4.7.8';
+  E.VER = '4.7.9';
 
   document.addEventListener('click', function (e) {
     var a = e.target && e.target.closest ? e.target.closest('a[target="_blank"]') : null;
@@ -11970,13 +12081,24 @@ window.ENI = window.ENI || {};
     }
   });
   document.addEventListener('click', function (e) {
-    var t = e.target.closest('[data-cp],[data-csf],[data-atab],[data-rseg],[data-wadd],[data-wdel],[data-btf],[data-big],[data-bigback],[data-whale],[data-whaleback],[data-bth],[data-wrescan],[data-wmore],[data-tpadd],[data-tpdel],[data-msort],[data-go],[data-jump],[data-pair],[data-mkt],[data-mktback],[data-mstar],[data-mseg],[data-mcopy],[data-mkdn],[data-side-entry],[data-tf],[data-day],[data-ind],[data-csub],[data-csgo],[data-asub],[data-hodl],[data-side],[data-watch],[data-delsave],[data-deladdr],[data-iv],[data-tool],[data-open],[data-see],[data-addr],[data-addrback],[data-atf],[data-hdt],[data-hback],[data-hscan],[data-fanopen],[data-fan],[data-fanclose],[data-xtab],[data-xtx],[data-xblk],[data-xgo],[data-xback],[data-ntab],[data-nlang],[data-npt],[data-nreload],[data-nback],[data-tmtab],[data-ttok],[data-tside],[data-tname],[data-tdel],[data-tback],[data-hcp],[data-hksort],[data-hkf],[data-hkmore],[data-hksrc],#v4xgo,#v4tgo,#v4calc,#v4save,#v4reset,#v4addrAdd,[data-obfull],[data-obvclose],[data-lvl],[data-lvback],[data-lvsort],[data-lvexp],[data-lvrefresh],[data-lvcopyall]');
+    var t = e.target.closest('[data-cp],[data-csf],[data-atab],[data-rseg],[data-wadd],[data-wdel],[data-btf],[data-big],[data-bigback],[data-whale],[data-whaleback],[data-bth],[data-wrescan],[data-wmore],[data-tpadd],[data-tpdel],[data-msort],[data-go],[data-jump],[data-pair],[data-mkt],[data-mktback],[data-mstar],[data-mseg],[data-mcopy],[data-mkdn],[data-side-entry],[data-tf],[data-day],[data-ind],[data-csub],[data-csgo],[data-asub],[data-hodl],[data-side],[data-watch],[data-delsave],[data-deladdr],[data-iv],[data-tool],[data-open],[data-see],[data-addr],[data-addrback],[data-atf],[data-hdt],[data-hback],[data-hscan],[data-fanopen],[data-fan],[data-fanclose],[data-xtab],[data-xtx],[data-xblk],[data-xgo],[data-xback],[data-ntab],[data-nlang],[data-npt],[data-nreload],[data-nback],[data-tmtab],[data-ttok],[data-tside],[data-tname],[data-tdel],[data-tback],[data-hcp],[data-hksort],[data-hkf],[data-hkmore],[data-hksrc],#v4xgo,#v4tgo,#v4calc,#v4save,#v4reset,#v4addrAdd,[data-obfull],[data-obvclose],[data-lvl],[data-lvback],[data-lvsort],[data-lvexp],[data-lvrefresh],[data-lvcopyall],[data-flmore],[data-flall]');
     if (!t) return;
 
     if (t.dataset.cp) { copyText(t.dataset.cp, '地址已复制', t.dataset.cp); return; }
+    if (t.dataset.flmore || t.dataset.flall) {
+      var fsy2 = window.scrollY || 0;
+      var st2 = E.cs && E.cs.st;
+      var tot2 = st2 ? (st2.fl || []).length : 0;
+      if (t.dataset.flall) E.cs.tail = !E.cs.tail;
+      else E.cs.show = Math.min(tot2, (E.cs.show || 30) + 50);
+      if (E.rerender) E.rerender();
+      setTimeout(function () { window.scrollTo(0, fsy2); }, 0);
+      return;
+    }
     if (t.dataset.csf) {
       var fsy = window.scrollY || 0;
       E.cs.filter = t.dataset.csf;
+      E.cs.show = 30;
       if (E.rerender) E.rerender();
       setTimeout(function () { window.scrollTo(0, fsy); }, 0);
       return;
