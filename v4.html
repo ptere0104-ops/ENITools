@@ -1698,6 +1698,10 @@ body.whalepage .pairs{display:none}
   font-size:11.5px;line-height:1.5;font-weight:600;letter-spacing:.01em;
   color:var(--gold);background:rgba(242,193,78,.10);
   border:1px solid rgba(242,193,78,.38);}
+/* iOS 添加到主屏（standalone + viewport-fit=cover）：全屏弹层避开状态栏与 Home 指示条 */
+.shw{padding-top:calc(18px + env(safe-area-inset-top,0px));padding-bottom:calc(18px + env(safe-area-inset-bottom,0px));}
+.cpov{padding-top:calc(24px + env(safe-area-inset-top,0px));padding-bottom:calc(24px + env(safe-area-inset-bottom,0px));}
+.obv{padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px);}
 </style>
 </head>
 <body>
@@ -7678,7 +7682,7 @@ window.ENI = window.ENI || {};
       '.nt-btn.has{color:#E6B45C}',
       '.nt-ov{position:fixed;left:0;right:0;top:0;bottom:0;background:rgba(0,0,0,.55);z-index:60;display:flex;align-items:flex-end}',
       '.nt-sheet{width:100%;background:#0b1018;border-top:1px solid rgba(255,255,255,.09);border-radius:18px 18px 0 0;',
-      'padding:16px 16px 22px;font-family:inherit}',
+      'padding:16px 16px calc(22px + env(safe-area-inset-bottom,0px));font-family:inherit}',
       '.nt-t{display:flex;align-items:center;font-size:13.5px;font-weight:620;color:#E8EDF4}',
       '.nt-x{margin-left:auto;font-size:12px;color:#8B96A5}',
       '.nt-a{font-family:ui-monospace,Menlo,monospace;font-size:11px;color:#6E7A8A;margin-top:10px;word-break:break-all}',
@@ -10391,7 +10395,8 @@ window.ENI = window.ENI || {};
     if (CSS_ADDED) return;
     CSS_ADDED = true;
     var s = document.createElement('style');
-    s.textContent = '.scov{position:fixed;left:0;top:0;right:0;bottom:0;z-index:120;background:rgba(4,7,11,.94);display:flex;flex-direction:column;padding:12px 12px 16px;}' +
+    s.textContent = '.scov{position:fixed;left:0;top:0;right:0;bottom:0;z-index:120;background:rgba(4,7,11,.94);display:flex;flex-direction:column;' +
+      'padding:calc(12px + env(safe-area-inset-top,0px)) 12px;padding-bottom:calc(16px + env(safe-area-inset-bottom,0px));}' +
       '.scov-hd{display:flex;align-items:center;justify-content:space-between;padding:4px 4px 10px;color:#9FB6C9;font-size:13px;letter-spacing:1px;}' +
       '.scov-x{width:34px;height:34px;border-radius:9px;border:1px solid rgba(255,255,255,.14);background:rgba(255,255,255,.06);color:#CFE1EE;font-size:18px;line-height:32px;text-align:center;}' +
       '.scov-body{flex:1;overflow:auto;-webkit-overflow-scrolling:touch;display:flex;align-items:flex-start;justify-content:center;}' +
@@ -11516,7 +11521,7 @@ window.ENI = window.ENI || {};
     }, true);
   }
 
-  E.VER = '4.7.4';
+  E.VER = '4.7.5';
 
   document.addEventListener('click', function (e) {
     var a = e.target && e.target.closest ? e.target.closest('a[target="_blank"]') : null;
@@ -12129,7 +12134,7 @@ window.ENI = window.ENI || {};
     var st = document.createElement('style');
     st.id = 'uxCss';
     st.textContent = [
-      '.ux-pull{position:fixed;left:0;right:0;top:0;height:0;overflow:hidden;z-index:55;display:flex;align-items:flex-end;',
+      '.ux-pull{position:fixed;left:0;right:0;top:env(safe-area-inset-top,0px);height:0;overflow:hidden;z-index:55;display:flex;align-items:flex-end;',
       'justify-content:center;background:linear-gradient(180deg,rgba(10,14,21,.96),rgba(10,14,21,0));transition:height .16s ease}',
       '.ux-pull span{font-size:11.5px;color:#8B96A5;padding:8px 0 10px}',
       '.ux-pull.on span{color:#E6B45C}',
@@ -12144,7 +12149,7 @@ window.ENI = window.ENI || {};
       '.ux-btn{margin-top:12px;height:38px;width:100%;border:0;border-radius:12px;font-family:inherit;font-size:13px;font-weight:650;',
       'background:linear-gradient(180deg,#F0C06A,#D79A34);color:#1a1206}',
       '.ux-guide{position:fixed;inset:0;background:rgba(0,0,0,.62);z-index:70;display:flex;align-items:flex-end}',
-      '.ux-gd{width:100%;background:#0b1018;border-top:1px solid rgba(255,255,255,.09);border-radius:20px 20px 0 0;padding:20px 18px 26px}',
+      '.ux-gd{width:100%;background:#0b1018;border-top:1px solid rgba(255,255,255,.09);border-radius:20px 20px 0 0;padding:20px 18px calc(26px + env(safe-area-inset-bottom,0px))}',
       '.ux-gd h3{margin:0;font-size:16px;color:#E8EDF4}',
       '.ux-gd p{margin:8px 0 0;font-size:12px;line-height:1.6;color:#8B96A5}',
       '.ux-gd ol{margin:12px 0 0;padding-left:18px;font-size:12px;line-height:1.85;color:#A9B4C2}',
