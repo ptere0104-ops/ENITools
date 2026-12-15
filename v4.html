@@ -1573,7 +1573,8 @@ body.whalepage .pairs{display:none}
 /* 质押监控 · 原型版式 */
 .skv1{display:flex;flex-direction:column;gap:12px;padding-top:2px;}
 .skv1 .c{background:#101214;border:1px solid #1F2327;border-radius:18px;padding:16px;}
-.skv1 .ch{display:flex;align-items:center;justify-content:space-between;margin-bottom:12px;}
+.skv1 .ch{display:flex;align-items:center;justify-content:space-between;margin-bottom:12px;flex-wrap:wrap;gap:6px 8px;}
+.skv1 .ch .t{white-space:nowrap;}
 .skv1 .ch .t{font-size:14.5px;font-weight:600;color:#EAECEF;}
 .skv1 .ch .s{font-size:11.5px;color:#5F666D;}
 .skv1 .pl{font-size:11px;color:#F5D08C;border:1px solid rgba(230,180,92,.35);background:rgba(230,180,92,.08);padding:3px 8px;border-radius:999px;}
@@ -1607,6 +1608,10 @@ body.whalepage .pairs{display:none}
 .skv1 .bx{width:100%;border-radius:5px 5px 3px 3px;background:linear-gradient(180deg,rgba(230,180,92,.85),rgba(230,180,92,.25));}
 .skv1 .cl:last-child .bx{background:linear-gradient(180deg,#F5D08C,rgba(245,208,140,.35));box-shadow:0 0 16px rgba(245,208,140,.35);}
 .skv1 .lb{font-size:9px;color:#5F666D;}
+.skv1 .cap{font-size:10.5px;color:#3ED598;margin-top:8px;letter-spacing:.02em;}
+.skv1 .ct.cu .bx{background:linear-gradient(180deg,rgba(62,213,152,.9),rgba(62,213,152,.22));}
+.skv1 .ct.cu .cl:last-child .bx{background:linear-gradient(180deg,#5EE0A0,rgba(94,224,160,.45));box-shadow:0 0 16px rgba(62,213,152,.35);}
+.skv1 .ct.cu .cl:last-child .lb{color:#3ED598;font-weight:600;}
 .skv1 .cp{display:flex;justify-content:space-between;gap:6px;margin-top:12px;padding-top:12px;border-top:1px dashed #1C2024;}
 .skv1 .cp>div{min-width:0;}
 .skv1 .k2{font-size:10px;color:#5F666D;display:block;margin-bottom:4px;white-space:nowrap;}
@@ -8683,15 +8688,18 @@ window.ENI = window.ENI || {};
       if (S.at) totals();
       refresh(false);
     }
-    var dlt = S.yest - (S.prev || 0);
-    var dltPct = S.prev ? dlt / S.prev * 100 : 0;
-    var maxv = 0, i, b, h, last, bars = '', lb;
-    for (i = 0; i < S.days.length; i++) if (S.days[i][1] > maxv) maxv = S.days[i][1];
-    for (i = 0; i < S.days.length; i++) {
-      b = S.days[i];
-      h = maxv ? Math.max(4, Math.round(b[1] / maxv * 100)) : 4;
-      last = i === S.days.length - 1;
-      lb = b[0].split('-')[1];
+    /* 累计口径：每天在前一天总数上叠加当天流入，只增不减 */
+    var i, b, h, lb, bars = '', cu = [], csum = 0;
+    for (i = 0; i < S.days.length; i++) { csum += (S.days[i][1] || 0); cu.push(csum); }
+    var cNow = cu.length ? cu[cu.length - 1] : 0;
+    var cPrev = cu.length > 1 ? cu[cu.length - 2] : 0;
+    var cAdd = cNow - cPrev;
+    var cAddPct = cPrev ? cAdd / cPrev * 100 : 0;
+    var cAvg = Math.round(cNow / Math.max(1, cu.length));
+    var cMax = cNow > 0 ? cNow : 1;
+    for (i = 0; i < cu.length; i++) {
+      h = Math.max(4, Math.round(cu[i] / cMax * 100));
+      lb = S.days[i][0].split('-')[1];
       bars += '<div class="cl"><div class="bx" style="height:' + h + '%"></div><div class="lb">' + lb + '</div></div>';
     }
     var fp = pct(S.flex, S.tot), lp = pct(S.lock, S.tot);
@@ -8723,16 +8731,20 @@ window.ENI = window.ENI || {};
       '<div class="nt">' + (S.dual || 0) + ' 个地址同时持两档；锁仓归属按基线仓位比例分摊，新地址暂归灵活档。</div></div>';
 
     var daily = '<div class="c">' +
-      '<div class="ch"><span class="t">近 14 日新增质押</span>' +
-      '<span class="pl ' + (dlt >= 0 ? 'up' : 'down') + '">较昨日 ' + (dlt >= 0 ? '+' : '') + dltPct.toFixed(1) + '%</span></div>' +
-      '<div class="ct">' + bars + '</div>' +
+      '<div class="ch"><span class="t">近 14 日累计新增质押</span>' +
+      '<span style="display:flex;gap:6px;flex-wrap:wrap">' +
+        '<span class="pl ' + (cAdd >= 0 ? 'up' : 'down') + '">较昨日 ' + (cAdd >= 0 ? '+' : '') + num(cAdd, 0) + ' 进行中</span>' +
+        '<span class="pl ' + (cAdd >= 0 ? 'up' : 'down') + '">' + (cAdd >= 0 ? '+' : '') + cAddPct.toFixed(2) + '%</span>' +
+      '</span></div>' +
+      '<div class="cap">今日累计 ' + num(cNow, 0) + ' · 仍在向上爬</div>' +
+      '<div class="ct cu">' + bars + '</div>' +
       '<div class="cp">' +
-        '<div><span class="k2">今日 ' + k13 + '</span><b>' + num(S.today, 0) + '</b></div>' +
-        '<div><span class="k2">昨日 ' + k12 + '</span><b>' + num(S.yest, 0) + '</b></div>' +
-        '<div><span class="k2">变化</span><b class="' + (dlt >= 0 ? 'up' : 'down') + '">' + (dlt >= 0 ? '+' : '') + num(dlt, 0) + '</b></div>' +
-        '<div><span class="k2">7 日均值</span><b>' + num(S.avg7, 0) + '</b></div>' +
+        '<div><span class="k2">累计至今</span><b>' + num(cNow, 0) + '</b></div>' +
+        '<div><span class="k2">截至昨日 ' + k12 + '</span><b>' + num(cPrev, 0) + '</b></div>' +
+        '<div><span class="k2">今日已增 ' + k13 + '</span><b class="up">+' + num(cAdd, 0) + '</b></div>' +
+        '<div><span class="k2">日均</span><b>' + num(cAvg, 0) + '</b></div>' +
       '</div>' +
-      '<div class="nt">单位 EVBC。最后一根为今日（进行中），较昨日取两个完整日对比。</div></div>';
+      '<div class="nt">单位 EVBC。累计＝每天在昨日总数上加上当天流入，只增不减。今日进行中，数字持续上涨，24:00 定值。</div></div>';
 
     var h24 = '<div class="c">' +
       '<div class="ch"><span class="t">24 小时动向</span><span class="s">' + (S.at ? '截至 ' + clock(S.at) : '') + '</span></div>' +
@@ -12078,7 +12090,7 @@ window.ENI = window.ENI || {};
     }, true);
   }
 
-  E.VER = '4.8.1';
+  E.VER = '4.8.2';
 
   document.addEventListener('click', function (e) {
     var a = e.target && e.target.closest ? e.target.closest('a[target="_blank"]') : null;
