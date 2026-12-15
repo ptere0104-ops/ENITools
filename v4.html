@@ -1612,6 +1612,24 @@ body.whalepage .pairs{display:none}
 .skv1 .ct.cu .bx{background:linear-gradient(180deg,rgba(62,213,152,.9),rgba(62,213,152,.22));}
 .skv1 .ct.cu .cl:last-child .bx{background:linear-gradient(180deg,#5EE0A0,rgba(94,224,160,.45));box-shadow:0 0 16px rgba(62,213,152,.35);}
 .skv1 .ct.cu .cl:last-child .lb{color:#3ED598;font-weight:600;}
+.skv1 .ct.io{height:132px;align-items:stretch;gap:4px;position:relative;margin-top:10px;}
+.skv1 .ct.io .cl{justify-content:flex-start;gap:0;}
+.skv1 .ct.io .half{flex:1;width:100%;display:flex;}
+.skv1 .ct.io .half.u{align-items:flex-end;}
+.skv1 .ct.io .half.d{align-items:flex-start;}
+.skv1 .ct.io .bx{border-radius:4px 4px 0 0;background:linear-gradient(180deg,#5EE0A0,rgba(62,213,152,.32));max-width:26px;margin:0 auto;}
+.skv1 .ct.io .half.d .bx{border-radius:0 0 4px 4px;background:linear-gradient(180deg,rgba(240,97,109,.42),#F0616D);}
+.skv1 .ct.io .cl:last-child .half.u .bx{background:linear-gradient(180deg,#5EE0A0,rgba(94,224,160,.45));box-shadow:0 0 14px rgba(62,213,152,.3);}
+.skv1 .ct.io .cl:last-child .half.d .bx{background:linear-gradient(180deg,rgba(240,97,109,.55),#F0616D);box-shadow:0 0 14px rgba(240,97,109,.3);}
+.skv1 .ct.io .bx.brk{background:repeating-linear-gradient(135deg,#5EE0A0 0,#5EE0A0 4px,rgba(31,143,93,.55) 4px,rgba(31,143,93,.55) 8px);}
+.skv1 .ct.io .zero{position:absolute;left:0;right:0;top:50%;border-top:1px solid #2E3339;}
+.skv1 .ct.io .lb{margin-top:6px;}
+.skv1 .ct.io .cl:last-child .lb{color:#E6B45C;font-weight:600;}
+.skv1 .lg2{display:flex;gap:12px;font-size:10px;color:#6C7379;margin-top:8px;flex-wrap:wrap;}
+.skv1 .lg2 span{white-space:nowrap;}
+.skv1 .lg2 i{display:inline-block;width:7px;height:7px;border-radius:2px;margin-right:4px;}
+.skv1 .lg2 i.u{background:#3ED598;}
+.skv1 .lg2 i.d{background:#F0616D;}
 .skv1 .cp{display:flex;justify-content:space-between;gap:6px;margin-top:12px;padding-top:12px;border-top:1px dashed #1C2024;}
 .skv1 .cp>div{min-width:0;}
 .skv1 .k2{font-size:10px;color:#5F666D;display:block;margin-bottom:4px;white-space:nowrap;}
@@ -8225,6 +8243,9 @@ window.ENI = window.ENI || {};
   var TOK = '0x70348b77227619d4908a0bf43e96a3caa438045f';
   var T_STAKED = '0x9e71bc8eea02a63969f509818f2dafb9254532904319f9dbda79b67bd34a5f3d';
   var T_WD = '0xe5892ff2a8b08efb903ffbba1f0514c1d3e22eea34dd5b89cf30aabce03dde5a';
+  /* 解押（带金额）：data 首个 32 字节＝取出金额，topics[1]＝地址。
+     T_WD 只有地址没有金额，算金额必须用这个 */
+  var T_WDOUT = '0x71c142708760f741129c9ef8c0bfcdfc4bbddae34e7097b96458ed16ef0a8103';
   var LS = 'eni_stake_v2';
   var DEC = 1e18;
 
@@ -8409,7 +8430,7 @@ window.ENI = window.ENI || {};
     try {
       localStorage.setItem(LS, JSON.stringify({ at: S.at, block: S.block, st: S.scanTo || 0, p: MAP, l: LOCKD, lm: S.last || {}, s: {
         sup: S.sup, d24: S.d24, d24n: S.d24n, new24: S.new24, wd24: S.wd24,
-        today: S.today, yest: S.yest, prev: S.prev, avg7: S.avg7, days: S.days
+        today: S.today, yest: S.yest, prev: S.prev, avg7: S.avg7, days: S.days, wdays: S.wdays
       } }));
     } catch (e) {}
   }
@@ -8426,6 +8447,7 @@ window.ENI = window.ENI || {};
       S.d24 = q.d24 || 0; S.d24n = q.d24n || 0; S.new24 = q.new24 || 0; S.wd24 = q.wd24 || 0;
       S.today = q.today || 0; S.yest = q.yest || 0; S.prev = q.prev || 0; S.avg7 = q.avg7 || 0;
       if (q.days && q.days.length) S.days = q.days;
+      if (q.wdays && q.wdays.length) S.wdays = q.wdays;
       return true;
     }
     for (var a in BASE) { MAP[a] = BASE[a][0] + BASE[a][1]; }
@@ -8612,6 +8634,21 @@ window.ENI = window.ENI || {};
         SEED = { nu: dNu, wd: dWd, big: dBig };
         S.nday = dayStart;
         return touched;
+      }).then(function (tc) {
+        /* 近 15 天解押金额（按日汇总）——与 Staked 用同一个窗口，两边才能对齐 */
+        var wfrom = Math.max(0, head - Math.ceil(BPD * 15));
+        return logsRange(T_WDOUT, wfrom, head).then(function (ol) {
+          var wser = {}, q, tw, wy;
+          for (q = 0; q < ol.length; q++) {
+            tw = ts(ol[q]);
+            wy = dayKey(tw);
+            wser[wy] = (wser[wy] || 0) + parseInt(ol[q].data.slice(2, 66), 16) / DEC;
+          }
+          var wdays = [];
+          for (q = 0; q < keys.length; q++) wdays.push([keys[q], Math.round(wser[keys[q]] || 0)]);
+          S.wdays = wdays;
+          return tc;
+        });
       });
     }).then(function (touched) {
       var need = full || !addrCache();
@@ -8688,20 +8725,37 @@ window.ENI = window.ENI || {};
       if (S.at) totals();
       refresh(false);
     }
-    /* 累计口径：每天在前一天总数上叠加当天流入，只增不减 */
-    var i, b, h, lb, bars = '', cu = [], csum = 0;
-    for (i = 0; i < S.days.length; i++) { csum += (S.days[i][1] || 0); cu.push(csum); }
-    var cNow = cu.length ? cu[cu.length - 1] : 0;
-    var cPrev = cu.length > 1 ? cu[cu.length - 2] : 0;
-    var cAdd = cNow - cPrev;
-    var cAddPct = cPrev ? cAdd / cPrev * 100 : 0;
-    var cAvg = Math.round(cNow / Math.max(1, cu.length));
-    var cMax = cNow > 0 ? cNow : 1;
-    for (i = 0; i < cu.length; i++) {
-      h = Math.max(4, Math.round(cu[i] / cMax * 100));
-      lb = S.days[i][0].split('-')[1];
-      bars += '<div class="cl"><div class="bx" style="height:' + h + '%"></div><div class="lb">' + lb + '</div></div>';
+    /* 进出双向柱：绿上＝当天新质押，红下＝当天解押取出；超阈值的一天做断轴 */
+    var i, b, h, lb, bars = '', iin = [], wout = [], pool = [];
+    var wd = S.wdays || [];
+    for (i = 0; i < S.days.length; i++) {
+      iin.push(S.days[i][1] || 0);
+      wout.push(wd[i] ? (wd[i][1] || 0) : 0);
+      pool.push(iin[i]); pool.push(wout[i]);
     }
+    pool.sort(function (x, y) { return y - x; });
+    var top1 = pool[0] || 0, top2 = pool[1] || 0;
+    var broken = top1 > 0 && top2 > 0 && top1 > top2 * 2.5;
+    var cap = broken ? top2 * 1.25 : top1;
+    if (!(cap > 0)) cap = 1;
+    for (i = 0; i < iin.length; i++) {
+      var hu = Math.max(3, Math.round(Math.min(iin[i], cap) / cap * 100));
+      var ho = Math.max(iin[i] || wout[i] ? 3 : 0, Math.round(Math.min(wout[i], cap) / cap * 100));
+      if (!wout[i]) ho = 0;
+      lb = S.days[i][0].split('-')[1];
+      bars += '<div class="cl">' +
+        '<div class="half u"><div class="bx' + (iin[i] > cap ? ' brk' : '') + '" style="height:' + hu + '%"></div></div>' +
+        '<div class="half d"><div class="bx" style="height:' + ho + '%"></div></div>' +
+        '<div class="lb">' + lb + '</div></div>';
+    }
+    var tIn = iin.length ? iin[iin.length - 1] : 0;
+    var tOut = wout.length ? wout[wout.length - 1] : 0;
+    var tNet = tIn - tOut;
+    var sIn = 0, sOut = 0;
+    for (i = 0; i < iin.length; i++) { sIn += iin[i]; sOut += wout[i]; }
+    var sNet = sIn - sOut;
+    var negDays = 0;
+    for (i = 0; i < iin.length; i++) if (iin[i] - wout[i] < 0) negDays++;
     var fp = pct(S.flex, S.tot), lp = pct(S.lock, S.tot);
     var k13 = S.days[13] ? S.days[13][0] : '', k12 = S.days[12] ? S.days[12][0] : '';
     var stat = S.busy ? ((S.phase || '更新') + (S.prog ? ' ' + S.prog + '%' : '…')) : (S.at ? clock(S.at) + ' 更新' : '读取中…');
@@ -8731,20 +8785,23 @@ window.ENI = window.ENI || {};
       '<div class="nt">' + (S.dual || 0) + ' 个地址同时持两档；锁仓归属按基线仓位比例分摊，新地址暂归灵活档。</div></div>';
 
     var daily = '<div class="c">' +
-      '<div class="ch"><span class="t">近 14 日累计新增质押</span>' +
+      '<div class="ch"><span class="t">近 14 日质押进出</span>' +
       '<span style="display:flex;gap:6px;flex-wrap:wrap">' +
-        '<span class="pl ' + (cAdd >= 0 ? 'up' : 'down') + '">较昨日 ' + (cAdd >= 0 ? '+' : '') + num(cAdd, 0) + ' 进行中</span>' +
-        '<span class="pl ' + (cAdd >= 0 ? 'up' : 'down') + '">' + (cAdd >= 0 ? '+' : '') + cAddPct.toFixed(2) + '%</span>' +
+        '<span class="pl up">今日进 ' + (wd.length ? '+' : '') + num(tIn, 0) + '</span>' +
+        '<span class="pl down">解押 ' + (wd.length ? '-' : '') + num(tOut, 0) + '</span>' +
       '</span></div>' +
-      '<div class="cap">今日累计 ' + num(cNow, 0) + ' · 仍在向上爬</div>' +
-      '<div class="ct cu">' + bars + '</div>' +
+      '<div class="ct io">' + bars + '<div class="zero"></div></div>' +
+      '<div class="lg2"><span><i class="u"></i>存入</span><span><i class="d"></i>解押</span>' +
+        (broken ? '<span>斜纹柱＝断轴 ' + num(top1 / 10000, 1) + ' 万</span>' : '') + '</div>' +
       '<div class="cp">' +
-        '<div><span class="k2">累计至今</span><b>' + num(cNow, 0) + '</b></div>' +
-        '<div><span class="k2">截至昨日 ' + k12 + '</span><b>' + num(cPrev, 0) + '</b></div>' +
-        '<div><span class="k2">今日已增 ' + k13 + '</span><b class="up">+' + num(cAdd, 0) + '</b></div>' +
-        '<div><span class="k2">日均</span><b>' + num(cAvg, 0) + '</b></div>' +
+        '<div><span class="k2">今日存入</span><b class="up">+' + num(tIn, 0) + '</b></div>' +
+        '<div><span class="k2">今日解押</span><b class="down">-' + num(tOut, 0) + '</b></div>' +
+        '<div><span class="k2">今日净增</span><b' + (tNet >= 0 ? '' : ' class="down"') + '>' + (tNet >= 0 ? '+' : '') + num(tNet, 0) + '</b></div>' +
+        '<div><span class="k2">14 日净增</span><b' + (sNet >= 0 ? '' : ' class="down"') + '>' + (sNet >= 0 ? '+' : '') + num(sNet, 0) + '</b></div>' +
       '</div>' +
-      '<div class="nt">单位 EVBC。累计＝每天在昨日总数上加上当天流入，只增不减。今日进行中，数字持续上涨，24:00 定值。</div></div>';
+      '<div class="nt">单位 EVBC。红＝当天取消质押并取出的金额（逐笔按合约解押事件求和），绿＝当天新质押。' +
+        (negDays ? '近 14 日有 ' + negDays + ' 天净流出，那天总量是真在下降，不是少算。' : '') +
+        '今日进行中，两边都会继续走。</div></div>';
 
     var h24 = '<div class="c">' +
       '<div class="ch"><span class="t">24 小时动向</span><span class="s">' + (S.at ? '截至 ' + clock(S.at) : '') + '</span></div>' +
@@ -8754,7 +8811,7 @@ window.ENI = window.ENI || {};
         '<div class="ti"><span class="k">首次质押地址</span><span class="v">' + S.new24 + '<em>个</em></span></div>' +
         '<div class="ti"><span class="k">7 日均值</span><span class="v up">' + num(S.avg7, 0) + '<em>EVBC</em></span></div>' +
       '</div>' +
-      '<div class="nt">赎回事件只记地址、不记金额（WithdrawalRequested(address)），故不统计赎回金额。</div></div>';
+      '<div class="nt">赎回申请只记地址、不记金额（WithdrawalRequested），这里的笔数按事件条数计；实际取出金额见上方进出图。</div></div>';
 
     var sumTxt = sumText();
     var sumCard = '<div class="c"><div class="ch"><span class="t">数据总结</span>' +
@@ -12090,7 +12147,7 @@ window.ENI = window.ENI || {};
     }, true);
   }
 
-  E.VER = '4.8.2';
+  E.VER = '4.8.3';
 
   document.addEventListener('click', function (e) {
     var a = e.target && e.target.closest ? e.target.closest('a[target="_blank"]') : null;
