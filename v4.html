@@ -8224,7 +8224,7 @@ window.ENI = window.ENI || {};
   var DEC = 1e18;
 
   var S = {
-    busy: false, full: 0, at: 0, err: '', block: 0,
+    busy: false, full: 0, at: 0, err: '', block: 0, scanTo: 0, phase: '', calib: 0,
     tot: 0, flex: 0, lock: 0, nAddr: 0, sup: 0, ratio: 0,
     d24: 0, d24n: 0, wd24: 0, new24: 0,
     days: [], today: 0, yest: 0, avg7: 0
@@ -8285,24 +8285,113 @@ window.ENI = window.ENI || {};
     }
     return step();
   }
-  var LOGAPI = 'https://scan.eni.top/api?module=logs&action=getLogs&address=' + STK + '&topic0=';
-  function logsRange(topic, from, to) {
-    var out = [], seen = {}, page = 1;
-    function step() {
-      var u = LOGAPI + topic + '&fromBlock=' + from + '&toBlock=' + to + '&page=' + page + '&offset=1000';
-      return fetch(u).then(function (r) { return r.json(); }).then(function (j) {
-        var res = (j && j.result) || [], fresh = 0, i, k;
-        for (i = 0; i < res.length; i++) {
-          k = res[i].transactionHash + ':' + res[i].logIndex;
-          if (seen[k]) continue;
-          seen[k] = 1; out.push(res[i]); fresh++;
+  function calls5Safe(items) {
+    return calls5(items).catch(function () {
+      return new Promise(function (res) { setTimeout(res, 700); }).then(function () { return calls5(items); });
+    }).catch(function () { return []; });
+  }
+  /* 多路并发读余额（每路一次 5 条）：全量 ~1200 个地址时才跑得动 */
+  function chunkCallsP(list, lanes, cb) {
+    var n = list.length, out = new Array(n), done = 0, last = 0, cursor = 0;
+    function tick(cnt) {
+      done += cnt;
+      var now = Date.now();
+      if (cb && (done >= n || now - last > 250)) { last = now; cb(Math.min(done, n), n); }
+    }
+    function runBatch(idx, attempt) {
+      var items = [], k;
+      for (k = 0; k < idx.length; k++) items.push({ to: STK, data: '0x5e5c06e2' + pad(list[idx[k]]) });
+      return calls5(items).then(function (res) {
+        for (k = 0; k < idx.length; k++) if (!res[k]) throw new Error('short');
+        for (k = 0; k < idx.length; k++) out[idx[k]] = res[k];
+        return true;
+      }).catch(function () {
+        if (attempt < 2) {
+          return new Promise(function (r) { setTimeout(r, 500 * (attempt + 1)); }).then(function () { return runBatch(idx, attempt + 1); });
         }
-        if (!fresh || res.length < 1000 || page >= 20) return out;
-        page++;
-        return step();
+        return false;
       });
     }
-    return step();
+    function lane() {
+      function step() {
+        if (cursor >= n) return Promise.resolve();
+        var base = cursor, idx = [], k;
+        cursor += 5;
+        for (k = base; k < Math.min(base + 5, n); k++) idx.push(k);
+        return runBatch(idx, 0).then(function () { tick(idx.length); return step(); });
+      }
+      return step();
+    }
+    /* 第二轮：把没读到的地址再串行补一遍 */
+    function pass2() {
+      var miss = [], k;
+      for (k = 0; k < n; k++) if (!out[k]) miss.push(k);
+      if (!miss.length) return Promise.resolve();
+      var j = 0;
+      function step2() {
+        if (j >= miss.length) return Promise.resolve();
+        var idx = miss.slice(j, Math.min(j + 5, miss.length));
+        j += 5;
+        return runBatch(idx, 0).then(step2);
+      }
+      return step2();
+    }
+    var ps = [], j;
+    for (j = 0; j < lanes; j++) ps.push(lane());
+    return Promise.all(ps).then(pass2).then(function () {
+      var bad = 0;
+      for (var k = 0; k < n; k++) if (!out[k]) bad++;
+      return { res: out, fail: bad };
+    });
+  }
+  var LOGAPI = 'https://scan.eni.top/api?module=logs&action=getLogs&address=' + STK + '&topic0=';
+  var SCAN_FROM = 1900000, AKEY = 'eni_stake_addrs';
+  /* 该接口单次最多给 1000 条，page 参数无效（各页返回同一批），
+     所以超过 1000 条必须按区块区间二分，否则最新的那部分会被静默丢掉 */
+  function logsRaw(topic, from, to) {
+    var u = LOGAPI + topic + '&fromBlock=' + from + '&toBlock=' + to + '&page=1&offset=1000';
+    return fetch(u).then(function (r) { return r.json(); }).then(function (j) { return (j && j.result) || []; });
+  }
+  function logsRange(topic, from, to) {
+    var out = [], seen = {};
+    function add(res) {
+      for (var i = 0; i < res.length; i++) {
+        var k = res[i].transactionHash + ':' + res[i].logIndex;
+        if (seen[k]) continue;
+        seen[k] = 1; out.push(res[i]);
+      }
+    }
+    function walk(a, b) {
+      return logsRaw(topic, a, b).then(function (res) {
+        if (res.length >= 1000 && b > a && (b - a) > 200) {
+          var mid = Math.floor((a + b) / 2);
+          return walk(a, mid).then(function () { return walk(mid + 1, b); });
+        }
+        add(res);
+      });
+    }
+    return walk(from, to).then(function () { return out; });
+  }
+  function addrCache() {
+    try {
+      var o = JSON.parse(localStorage.getItem(AKEY) || 'null');
+      if (o && o.l && o.l.length) return o;
+    } catch (e) {}
+    return null;
+  }
+  /* 从合约部署块扫全历史，得到"曾经质押过"的地址全集 —— 各机扫出来的是同一份 */
+  function scanAddrs(head) {
+    var set = {}, i, a;
+    return logsRange(T_STAKED, SCAN_FROM, head).then(function (sl) {
+      for (i = 0; i < sl.length; i++) { a = '0x' + sl[i].topics[1].slice(26).toLowerCase(); set[a] = 1; }
+      return logsRange(T_WD, SCAN_FROM, head);
+    }).then(function (wl) {
+      for (i = 0; i < wl.length; i++) { a = '0x' + wl[i].topics[1].slice(26).toLowerCase(); set[a] = 1; }
+      for (a in BASE) set[a] = 1;
+      var list = Object.keys(set);
+      try { localStorage.setItem(AKEY, JSON.stringify({ at: head, l: list })); } catch (e) {}
+      return list;
+    });
   }
   function ts(l) { return parseInt(l.timeStamp, 16); }
   function dayKey(t) {
@@ -8313,7 +8402,7 @@ window.ENI = window.ENI || {};
   function store() {
     __rowsC = null;
     try {
-      localStorage.setItem(LS, JSON.stringify({ at: S.at, block: S.block, p: MAP, l: LOCKD, lm: S.last || {}, s: {
+      localStorage.setItem(LS, JSON.stringify({ at: S.at, block: S.block, st: S.scanTo || 0, p: MAP, l: LOCKD, lm: S.last || {}, s: {
         sup: S.sup, d24: S.d24, d24n: S.d24n, new24: S.new24, wd24: S.wd24,
         today: S.today, yest: S.yest, prev: S.prev, avg7: S.avg7, days: S.days
       } }));
@@ -8326,7 +8415,7 @@ window.ENI = window.ENI || {};
     MAP = {}; LOCKD = {};
     if (o && o.p) {
       MAP = o.p; LOCKD = o.l || {}; S.last = o.lm || {};
-      S.at = o.at || 0; S.block = o.block || 0;
+      S.at = o.at || 0; S.block = o.block || 0; S.scanTo = o.st || 0;
       var q = o.s || {};
       if (q.sup) S.sup = q.sup;
       S.d24 = q.d24 || 0; S.d24n = q.d24n || 0; S.new24 = q.new24 || 0; S.wd24 = q.wd24 || 0;
@@ -8455,7 +8544,10 @@ window.ENI = window.ENI || {};
       }
     }).then(function () {
       var from = Math.max(0, head - Math.ceil(BPD * 15));
-      return logsRange(T_STAKED, from, head);
+      /* 从上次扫到的区块接着往下扫，设备离线期间进来的事件不会漏 */
+      var fromScan = S.scanTo ? Math.max(0, Math.min(S.scanTo, from)) : from;
+      S.phase = '扫描事件'; S.prog = 0;
+      return logsRange(T_STAKED, fromScan, head);
     }).then(function (ls) {
       var now = Math.floor(Date.now() / 1000);
       var i, t, k, acc = {}, cnt = {}, series = {}, day;
@@ -8517,29 +8609,36 @@ window.ENI = window.ENI || {};
         return touched;
       });
     }).then(function (touched) {
-      var list = [], a;
-      if (full) { for (a in MAP) list.push(a); }
-      else { for (a in touched) list.push(a); }
-      if (!list.length) return;
-      var items = [];
-      for (var i = 0; i < list.length; i++) {
-        items.push({ to: STK, data: '0x5e5c06e2' + pad(list[i]) });
+      var need = full || !addrCache();
+      S.phase = need ? '扫描地址' : '读取余额'; S.prog = 0;
+      if (need) {
+        if (typeof E.rerender === 'function') E.rerender();
+        return scanAddrs(head).then(function (all) { return { touched: touched, all: all }; });
       }
+      return { touched: touched, all: null };
+    }).then(function (o) {
+      var list = [], a;
+      if (o.all) { list = o.all.slice(); S.calib = 1; }
+      else { for (a in o.touched) list.push(a); S.calib = 0; }
+      if (!list.length) return;
       resetDL();
-      return chunkCalls(items, function (done, all) {
+      S.phase = '读取余额'; S.prog = 0;
+      return chunkCallsP(list, 4, function (done, all) {
         S.prog = Math.round(done / all * 100);
-        if (done % 100 === 0 && typeof E.rerender === 'function') E.rerender();
-        if (typeof E.rerender === 'function' && done === all) E.rerender();
-      }).then(function (res) {
+        if (typeof E.rerender === 'function' && (done >= all || done % 50 === 0)) E.rerender();
+      }).then(function (o2) {
+        var res = o2.res;
+        S.fail = o2.fail || 0;
         for (var k = 0; k < res.length; k++) {
-          var hex = res[k] || '0x0';
-          var v = hex && hex.length >= 66 ? parseInt(hex.slice(2, 66), 16) / DEC : 0;
+          var hex = res[k];
+          if (!hex) continue;                     /* 读失败的地址保留原值，不误删 */
+          var v = hex.length >= 66 ? parseInt(hex.slice(2, 66), 16) / DEC : 0;
           var had = Object.prototype.hasOwnProperty.call(MAP, list[k]);
           var oldv = had ? MAP[list[k]] : 0;
           if (v > 0) { MAP[list[k]] = v; }
-          else if (full) { delete MAP[list[k]]; }
+          else if (o.all) { delete MAP[list[k]]; }
           else { MAP[list[k]] = 0; }
-          adjustDL(list[k], oldv, v, had);
+          if (!o.all) adjustDL(list[k], oldv, v, had);   /* 校准时只对齐数值，不伪造"今日变动" */
         }
       });
     }).then(function () {
@@ -8547,12 +8646,15 @@ window.ENI = window.ENI || {};
       histPut(DLC);
       S.ratio = pct(S.tot, S.sup);
       S.at = Date.now();
+      S.scanTo = head;
+      S.phase = ''; S.prog = 0;
       S.busy = false;
       if (full) S.full = Date.now();
       store();
       if (typeof E.rerender === 'function') E.rerender();
     }).catch(function (e) {
       S.busy = false;
+      S.phase = ''; S.prog = 0;
       S.err = (e && e.message) || '网络异常';
       if (typeof E.rerender === 'function') E.rerender();
     });
@@ -8570,7 +8672,8 @@ window.ENI = window.ENI || {};
       '占比总发行量：' + S.ratio.toFixed(2) + '%\n' +
       '24h质押数量：+' + S.d24.toFixed(2) + ' 枚\n' +
       '灵活质押数量：' + S.flex.toFixed(2) + ' 枚\n' +
-      '锁仓360天数量：' + S.lock.toFixed(2) + ' 枚';
+      '锁仓360天数量：' + S.lock.toFixed(2) + ' 枚\n' +
+      '统计区块：' + (S.block ? '#' + S.block : '—') + '（全历史地址逐笔读取）';
   }
 
   function panel() {
@@ -8593,15 +8696,17 @@ window.ENI = window.ENI || {};
     }
     var fp = pct(S.flex, S.tot), lp = pct(S.lock, S.tot);
     var k13 = S.days[13] ? S.days[13][0] : '', k12 = S.days[12] ? S.days[12][0] : '';
-    var stat = S.busy ? ('更新中' + (S.prog ? ' ' + S.prog + '%' : '…')) : (S.at ? clock(S.at) + ' 更新' : '读取中…');
+    var stat = S.busy ? ((S.phase || '更新') + (S.prog ? ' ' + S.prog + '%' : '…')) : (S.at ? clock(S.at) + ' 更新' : '读取中…');
     if (S.err) stat = '更新失败 · 显示缓存';
+    if (!S.busy && !S.err && S.fail) stat += ' · ' + S.fail + ' 个地址未读到';
 
     var head = '<div class="c">' +
       '<div class="ch"><span class="t">全网质押总览</span><span class="ch-r"><span class="pl" data-skshare="1">分享卡</span><span class="pl">本金口径</span></span></div>' +
       '<div class="bg">' + (E.u ? E.u(S.tot, 2) : num(S.tot)) + '<small>EVBC</small></div>' +
       '<div class="sl"><span>占总发行量 <b>' + S.ratio.toFixed(2) + '%</b></span>' +
       '<span class="dl">24h +' + num(S.d24) + '</span></div>' +
-      '<div class="nt">分母为链上总发行量 ' + num(S.sup, 0) + ' EVBC（含未释放与锁定部分），非流通量口径。</div>' +
+      '<div class="nt">分母为链上总发行量 ' + num(S.sup, 0) + ' EVBC（含未释放与锁定部分），非流通量口径。总量按全历史地址逐笔读取' +
+        (S.block ? '，区块 #' + num(S.block, 0) : '') + '。</div>' +
       '<div class="g3">' +
         '<div class="mi"><span class="k">参与地址</span><span class="v">' + num(S.nAddr, 0) + '<em>个</em></span></div>' +
         '<div class="mi"><span class="k">24h 质押笔数</span><span class="v">' + S.d24n + '<em>笔</em></span></div>' +
@@ -8655,7 +8760,7 @@ window.ENI = window.ENI || {};
       '</div></div>';
 
     var foot = '<div class="fd"><span class="lv"></span>' + stat + ' · 60s 自动刷新' +
-      '<button class="rf" data-skrefresh="' + (S.busy ? '0' : '1') + '">' + (S.busy ? '更新中' : '刷新') + '</button></div>';
+      '<button class="rf" data-skrefresh="' + (S.busy ? '0' : '1') + '">' + (S.busy ? '校准中' : '校准') + '</button></div>';
 
     return '<div class="sk skv1">' + head + split + daily + h24 + par + foot + '</div>';
   }
@@ -11973,7 +12078,7 @@ window.ENI = window.ENI || {};
     }, true);
   }
 
-  E.VER = '4.8.0';
+  E.VER = '4.8.1';
 
   document.addEventListener('click', function (e) {
     var a = e.target && e.target.closest ? e.target.closest('a[target="_blank"]') : null;
