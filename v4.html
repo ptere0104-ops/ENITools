@@ -2658,6 +2658,7 @@ window.ENI = window.ENI || {};
 
       return {
         rows: rows,
+        want: n,
         count: Number(meta.holders_count || 0) || Number(stats.total_addresses || 0) || rows.length,
         supply: supply,
         sym: sym,
@@ -6018,8 +6019,14 @@ window.ENI = window.ENI || {};
       }
       var H = E.hold || null;
       if (H && H.count > 0 && H.rows && H.rows.length) {
-        var ok = H.rows.length === H.count || H.count <= H.rows.length;
-        chkRows.push(['持币人数 = 地址清单', ok, H.rows.length + ' / ' + H.count, '']);
+        /* 持币清单是 Top N 抽样，不是全量：只有"该抓的没抓够"才算异常 */
+        var want = H.want || H.rows.length;
+        var target = Math.min(want, H.count);
+        var full = H.rows.length >= H.count;
+        var okH = H.rows.length >= target;
+        var txt = (full ? th(H.rows.length, 0) + ' · 全量'
+          : th(H.rows.length, 0) + ' / ' + th(target, 0) + ' 条（全体 ' + th(H.count, 0) + '）');
+        chkRows.push(['持币清单 Top ' + th(want, 0), okH, txt, okH ? '' : '实到 ' + H.rows.length]);
       } else {
         chkRows.push(['持币分布', null, '未加载', '打开一次持币分析']);
       }
@@ -6031,7 +6038,9 @@ window.ENI = window.ENI || {};
             : '<b style="color:#8B96A5">— ' + x[2] + '</b>');
         return '<div class="kv"><span>' + x[0] + '</span>' + mark + '</div>';
       }).join('') +
-      '</div><div class="note">任一项出现 ⚠，说明接口口径变了或这一轮只拉到一半，页面上的数字先不要直接引用。</div></div>';
+      '</div><div class="note">质押两项为全量核对：本金合计对合约总量、地址数对清单条数。持币项是 Top 1000 抽样（' +
+        (E.hold && E.hold.count > 0 && E.hold.rows.length ? '覆盖 ' + (E.hold.rows.length / E.hold.count * 100).toFixed(2) + '%，全体 ' + th(E.hold.count, 0) + ' 人' : '只核对是否抓够') +
+        '），不等于全体人数；出现 ⚠ 才说明接口口径变了或这一轮只拉到一半。</div></div>';
 
     return cardSum + cardXn + cardChk + '<div class="sec"><div class="sec-hd"><h2>账户</h2><span class="sub">PROFILE</span></div>' +
       '<div class="sec-bd">' +
@@ -6370,7 +6379,7 @@ window.ENI = window.ENI || {};
 
 
   /* ---------------- 持币分析 ---------------- */
-  E.hold = { tok: '', rows: [], supply: 0, count: 0, sym: 'EVBC', sub: 'dist', busy: false, at: 0, err: '',
+  E.hold = { tok: '', rows: [], supply: 0, count: 0, want: 0, sym: 'EVBC', sub: 'dist', busy: false, at: 0, err: '',
     radr: null, radrAt: 0, radrErr: '', radrBusy: false, radrTotal: '', radrRetry: 0,
     calc: null, calcBusy: false, calcTick: 0, calcTot: 7, calcErr: '', radrStale: 0,
     radrCap: 0, sup: 0, supDay: '', supBusy: false };
@@ -6380,10 +6389,10 @@ window.ENI = window.ENI || {};
     if (H.busy) return;
     if (H.tok === tok && H.rows.length && Date.now() - H.at < 20000) return;
     H.busy = true; H.err = '';
-    E.holders(tok).then(function (j) {
+    E.holders(tok, 1000).then(function (j) {
       H.busy = false; H.at = Date.now(); H.tok = tok;
       H.rows = j.rows || []; H.supply = j.supply || 0;
-      H.count = j.count || 0; H.sym = j.sym || tok;
+      H.count = j.count || 0; H.want = j.want || 0; H.sym = j.sym || tok;
       if (E.rerender) E.rerender();
     }).catch(function (e) {
       H.busy = false; H.tok = tok; H.err = (e && e.message) || '接口不可用';
@@ -12147,7 +12156,7 @@ window.ENI = window.ENI || {};
     }, true);
   }
 
-  E.VER = '4.8.3';
+  E.VER = '4.8.4';
 
   document.addEventListener('click', function (e) {
     var a = e.target && e.target.closest ? e.target.closest('a[target="_blank"]') : null;
